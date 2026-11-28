@@ -1,0 +1,16 @@
+{
+  "format": "baibai-image-artists",
+  "version": 1,
+  "artists": [
+    {
+      "name": "示例：厚涂立绘",
+      "prompt": "artist:example_a, artist:example_b, thick painting",
+      "quality": "masterpiece, best quality",
+      "negative": ""
+    },
+    {
+      "name": "示例：赛璐璐日常",
+      "prompt": "artist:example_c, anime coloring"
+    }
+  ]
+}

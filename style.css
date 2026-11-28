@@ -15,6 +15,37 @@
     opacity: 0.7;
 }
 
+.bbii-settings .bbii-update {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.bbii-settings .bbii-version {
+    opacity: 0.8;
+}
+
+.bbii-settings .bbii-update-ready {
+    background: rgba(220, 70, 60, 0.35);
+}
+
+.bbii-badge {
+    margin-left: 8px;
+    margin-right: auto;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: rgba(220, 70, 60, 0.85);
+    color: #fff;
+    font-size: 0.8em;
+    line-height: 1.6;
+}
+
+.bbii-badge[hidden] {
+    display: none;
+}
+
 .bbii-dialog h3 {
     margin: 0 0 8px;
 }

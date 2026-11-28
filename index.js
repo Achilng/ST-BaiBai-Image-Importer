@@ -516,6 +516,115 @@ async function exportArtists(withPreviews) {
     toastr.success(`已导出 ${artists.length} 条画风`, TITLE);
 }
 
+/* ================= 更新 ================= */
+
+const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/Achilng/ST-BaiBai-Image-Importer/main/manifest.json';
+const update = { current: '', latest: '', busy: false };
+
+function extensionFolder() {
+    const match = new URL(import.meta.url).pathname.match(/\/third-party\/([^/]+)\//);
+    return match ? decodeURIComponent(match[1]) : 'ST-BaiBai-Image-Importer';
+}
+
+async function readVersion(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+        const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) return '';
+        return String((await response.json())?.version ?? '').trim();
+    } catch {
+        return '';
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function isNewer(remote, local) {
+    if (!remote || !local) return false;
+    const a = remote.split('.').map(n => Number.parseInt(n, 10) || 0);
+    const b = local.split('.').map(n => Number.parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+        if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+    }
+    return false;
+}
+
+function renderUpdate() {
+    const available = isNewer(update.latest, update.current);
+    const version = document.getElementById('bbii-version');
+    if (version) {
+        version.textContent = update.current
+            ? `当前版本 ${update.current}${available ? `，新版本 ${update.latest} 可以更新` : update.latest ? '，已是最新' : ''}`
+            : '';
+    }
+    const button = document.getElementById('bbii-update-button');
+    if (button) {
+        button.classList.toggle('disabled', update.busy);
+        button.classList.toggle('bbii-update-ready', available);
+        button.querySelector('span').textContent = update.busy ? '正在更新…' : available ? `更新到 ${update.latest}` : '检查并更新';
+    }
+    const badge = document.getElementById('bbii-badge');
+    if (badge) badge.hidden = !available;
+}
+
+async function checkForUpdate() {
+    const [current, latest] = await Promise.all([
+        readVersion(new URL('./manifest.json', import.meta.url).href),
+        readVersion(`${REMOTE_MANIFEST_URL}?t=${Date.now()}`),
+    ]);
+    update.current = current;
+    update.latest = latest;
+    renderUpdate();
+}
+
+async function discoverIsGlobal(folder) {
+    try {
+        const response = await fetch('/api/extensions/discover', { headers: getCtx().getRequestHeaders(), cache: 'no-store' });
+        if (!response.ok) return false;
+        const list = await response.json();
+        return list.find(item => item.name === `third-party/${folder}`)?.type === 'global';
+    } catch {
+        return false;
+    }
+}
+
+/** 由酒馆服务器对扩展目录执行 git pull；不是用 git 装的扩展会失败。 */
+async function performUpdate() {
+    if (update.busy) return;
+    update.busy = true;
+    renderUpdate();
+    const toast = toastr.info('正在从 GitHub 获取新版本…', TITLE, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false });
+    try {
+        const folder = extensionFolder();
+        const response = await fetch('/api/extensions/update', {
+            method: 'POST',
+            headers: getCtx().getRequestHeaders(),
+            body: JSON.stringify({ extensionName: folder, global: await discoverIsGlobal(folder) }),
+        });
+        if (response.status === 403) throw new Error('这个扩展装在所有用户共用的位置，只有管理员账号能更新。');
+        if (!response.ok) {
+            throw new Error(
+                '更新失败。可能是酒馆连不上 GitHub，过一会儿再试；如果当初是复制文件夹装的，需要先在「管理扩展」里删掉它，再用「安装扩展」填仓库地址重新安装。',
+            );
+        }
+        const result = await response.json();
+        if (result.isUpToDate) {
+            update.latest = update.current;
+            toastr.success('已经是最新版本，不用更新。', TITLE);
+            return;
+        }
+        toastr.success('更新完成，正在刷新页面…', TITLE);
+        setTimeout(() => location.reload(), 800);
+    } catch (error) {
+        toastr.error(errorText(error), TITLE, { timeOut: 0, extendedTimeOut: 0 });
+    } finally {
+        toastr.clear(toast);
+        update.busy = false;
+        renderUpdate();
+    }
+}
+
 /* ================= 扩展面板 ================= */
 
 function updateStatus() {
@@ -576,12 +685,22 @@ function mountPanel() {
                     class: 'bbii-hint',
                     text: '点「导入画风」选择 JSON 文件；有预览图文件的话，按住 Ctrl 把图片一起选中。导入前会先让你确认。',
                 }),
+                el('hr', { class: 'sysHR' }),
+                el('div', { class: 'bbii-update' }, [
+                    el('span', { id: 'bbii-version', class: 'bbii-version' }),
+                    el('div', { id: 'bbii-update-button', class: 'menu_button menu_button_icon', onclick: () => void performUpdate() }, [
+                        el('i', { class: 'fa-solid fa-rotate' }),
+                        el('span', { text: '检查并更新' }),
+                    ]),
+                ]),
                 fileInput,
             ]),
         ]),
     ]);
+    panel.querySelector('.inline-drawer-header b').after(el('span', { id: 'bbii-badge', class: 'bbii-badge', text: '有更新', hidden: true }));
     document.getElementById('extensions_settings2')?.append(panel);
     updateStatus();
+    renderUpdate();
 }
 
 jQuery(() => {
@@ -590,5 +709,6 @@ jQuery(() => {
     ctx.eventSource.on(ctx.eventTypes.APP_READY, () => {
         updateStatus();
         reportPending();
+        void checkForUpdate();
     });
 });

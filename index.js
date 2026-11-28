@@ -16,9 +16,9 @@ const PENDING_KEY = 'bbiImporter.pending';
 const TITLE = '柏宝绘批量导入';
 
 const MODE_LABELS = {
-    overwrite: '同名覆盖（更新已有的那条）',
+    copy: '同名另存（推荐，自动改名成新的一条，不会动已有的）',
     skip: '同名跳过（保留已有的那条）',
-    copy: '同名另存（自动改名成新的一条）',
+    overwrite: '同名覆盖（用文件内容更新已有的那条）',
 };
 
 const ACTION_LABELS = {
@@ -154,14 +154,6 @@ function parseEntries(json, sourceName, problems) {
     if (!list) {
         problems.push(`${sourceName}：没有找到画风列表（支持 artists 数组，或智绘姬格式的 presets），整个文件已忽略`);
         return [];
-    }
-    if (isZhihuiji) {
-        const numeric = list.filter(item => /^\d+$/.test(str(item.name))).length;
-        if (numeric) {
-            problems.push(
-                `${sourceName}：有 ${numeric} 条名字只是数字（导出时没有备注），和以前导入过的同号条目会被当成同一条；不想覆盖的话请选「同名另存」`,
-            );
-        }
     }
     const entries = [];
     list.forEach((raw, i) => {
@@ -319,7 +311,7 @@ function renderPreview(container, state) {
 
 async function showImportDialog(entries, problems) {
     const ctx = getCtx();
-    const state = { entries, mode: 'overwrite', useNegative: true, plan: [] };
+    const state = { entries, mode: 'copy', useNegative: true, plan: [] };
     const tableBox = el('div', { class: 'bbii-preview' });
     const hasConflicts = entries.some(e => existingArtists().some(a => str(a.name) === e.name));
     const hasNegative = entries.some(e => e.negative);
@@ -347,7 +339,7 @@ async function showImportDialog(entries, problems) {
             : null,
         hasConflicts
             ? el('div', { class: 'bbii-modes' }, [
-                  el('div', { text: '有些名字柏宝绘里已经有了，怎么处理？' }),
+                  el('div', { text: '有些名字柏宝绘里已经有了，怎么处理？（不确定就保持默认）' }),
                   ...Object.entries(MODE_LABELS).map(([value, label]) =>
                       el('label', { class: 'checkbox_label' }, [
                           el('input', {
